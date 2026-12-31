@@ -50,9 +50,9 @@ printf '%s\n' '{"intent":"选择实现","rubric":["正确性","兼容性"],"cand
   node codex-local/qoder-review.mjs cross-judge
 ```
 
-`review`、`interrogate` 和 `cross-judge` 默认使用 `qoder-strong`（Qwen4-Max）。明确要求快速检查时使用 `quick-review`（Qwen3.8-Flash）。开发角色不能调用外部评审脚本。
+常规独立评审 `review` 默认使用 `qoder-ultra`（旗舰档 Ultra）。`interrogate` 的外部评审和 Arena 的 `cross-judge` 使用 `qoder-strong`（Qwen4-Max）。明确要求快速检查时使用 `quick-review`（Qwen3.8-Flash）。每次评审只请求一个 Qoder 席位。开发角色不能调用外部评审脚本。
 
-单次评审可用 `--alias qoder-ultra` 选择配置别名，或用 `--model DeepSeek-V4-Pro` 选择目录中的具体型号。两者互斥。`--model` 使用 `list` 返回的 `model`，不继承其他型号的推理强度。脚本从当前目录还原本地化档位名，忽略 `vision` 等界面标记，不保存账号专属的 `mode-…` 编号。试运行只检查输入语法，真实发送前必须在当前账号目录中找到指定项。
+单次常规评审可用 `--alias qoder-strong` 指定 Qwen4-Max，或用 `--model DeepSeek-V4-Pro` 选择目录中的具体型号。两者互斥。`--model` 使用 `list` 返回的 `model`，不继承其他型号的推理强度。脚本从当前目录还原本地化档位名，忽略 `vision` 等界面标记，不保存账号专属的 `mode-…` 编号。试运行只检查输入语法，真实发送前必须在当前账号目录中找到指定项。
 
 Auto、Ultra、Pro、Standard、Confidential 是路由档位。它们可用于普通评审，无法据此确认底层供应商，因此 `cross-judge` 要求使用具名模型。选择 Confidential 也不能替代对发送内容的授权。
 

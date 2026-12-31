@@ -72,8 +72,8 @@ test("catalog check flags missing models, lists new choices and never sends a pr
   const result = f.models(["check"]);
   assert.deepEqual(result.issues, []);
   assert.deepEqual(result.providers.qoder.at(-1), { model: "NewModel" });
-  f.env.CATALOG = "MODEL\nQwen4-Max (mode-test)\nQwen3.8-Flash";
-  assert.ok(f.models(["check"]).unavailable.includes("qoder-ultra"));
+  f.env.CATALOG = "MODEL\n旗舰（Ultra）\nQwen4-Max (mode-test)\nQwen3.8-Flash";
+  assert.ok(f.models(["check"]).unavailable.includes("qoder-pro"));
   f.env.CATALOG = "MODEL\nOther";
   assert.match(f.models(["list"]).issues.join(" "), /absent/);
   f.models(["check"], false);
@@ -109,10 +109,11 @@ Step-5`;
     "Qwen4-Max", "Qwen3.8-Flash", "Kimi-K3.2-Flash", "Kimi-K3.1-Pro", "GLM-5.4"]);
   assert.equal(list.at(-1).model, "Step-5");
   assert.doesNotMatch(JSON.stringify(list), /mode-/);
-  assert.equal(f.models(["resolve", "cross-judge"])[0].model, "Qwen4-Max");
+  for (const role of ["interrogate", "cross-judge"])
+    assert.deepEqual(f.models(["resolve", role]).filter(m => m.provider === "qoder").map(m => m.model), ["Qwen4-Max"]);
   for (const [flags, name, returned] of [
-    [[], "Qwen4-Max", "mode-qwen"],
-    [["--alias", "qoder-ultra"], "旗舰（Ultra）", "Ultra"],
+    [[], "旗舰（Ultra）", "Ultra"],
+    [["--alias", "qoder-strong"], "Qwen4-Max", "mode-qwen"],
     [["--alias", "qoder-glm"], "GLM-5.4", "GLM-5.4"],
     [["--model", "DeepSeek-V4-Pro"], "DeepSeek-V4-Pro", "mode-other"],
   ]) {
@@ -121,6 +122,15 @@ Step-5`;
     const { args } = f.calls().at(-1);
     assert.equal(args[args.indexOf("--model") + 1], name);
   }
+});
+
+test("missing Ultra does not silently send a review to Qwen4-Max", t => {
+  const f = fixture(t);
+  f.env.CATALOG = "MODEL\nQwen4-Max\nQwen3.8-Flash";
+  assert.match(f.review(["review", "--send"], packet, false), /Ultra absent/);
+  assert.ok(f.calls().every(c => c.args.includes("--list-models") && !c.input));
+  assert.equal(f.review(["review", "--alias", "qoder-strong", "--send"]).requestedModel, "Qwen4-Max");
+  assert.equal(f.calls().filter(c => c.input).length, 1);
 });
 
 test("tier overrides cannot judge across vendors. Direct selection still requires a listed reviewer", t => {
