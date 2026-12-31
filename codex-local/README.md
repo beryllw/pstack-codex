@@ -37,7 +37,7 @@ node codex-local/models.mjs resolve interrogate
 node codex-local/models.mjs check --offline
 ```
 
-上面两条命令只读本地配置。`node codex-local/models.mjs list` 读取 Codex 本机缓存和 [Qoder CLI 模型目录](https://docs.qoder.com/zh/cli/model)，可能联网。未映射的条目没有 `aliases`。`node codex-local/models.mjs check` 在目录缺失、型号缺失或已知推理强度不兼容时返回非零状态。目录只能帮助发现候选，实际可用性取决于宿主和账号。不会自动切换新模型。
+上面两条命令只读本地配置。`node codex-local/models.mjs list` 读取 Codex 本机缓存和 [Qoder CLI 模型目录](https://docs.qoder.com/zh/cli/model)，可能联网。未映射的条目没有 `aliases`。`node codex-local/models.mjs check` 在目录缺失、角色正在使用的型号缺失或已知推理强度不兼容时返回非零状态。未启用且目录中缺失的别名列在 `unavailable`。目录只能帮助发现候选，实际可用性取决于宿主和账号。不会自动切换新模型。
 
 ## Qoder 独立评审
 
@@ -50,7 +50,11 @@ printf '%s\n' '{"intent":"选择实现","rubric":["正确性","兼容性"],"cand
   node codex-local/qoder-review.mjs cross-judge
 ```
 
-`review`、`interrogate` 和 `cross-judge` 默认使用 `qoder-strong`。明确要求快速检查时使用 `quick-review`。指定 `--alias NAME` 可临时选择另一个 Qoder 别名。开发角色不能调用外部评审脚本。
+`review`、`interrogate` 和 `cross-judge` 默认使用 `qoder-strong`（Qwen4-Max）。明确要求快速检查时使用 `quick-review`（Qwen3.8-Flash）。开发角色不能调用外部评审脚本。
+
+单次评审可用 `--alias qoder-ultra` 选择配置别名，或用 `--model DeepSeek-V4-Pro` 选择目录中的具体型号。两者互斥。`--model` 使用 `list` 返回的 `model`，不继承其他型号的推理强度。脚本从当前目录还原本地化档位名，忽略 `vision` 等界面标记，不保存账号专属的 `mode-…` 编号。试运行只检查输入语法，真实发送前必须在当前账号目录中找到指定项。
+
+Auto、Ultra、Pro、Standard、Confidential 是路由档位。它们可用于普通评审，无法据此确认底层供应商，因此 `cross-judge` 要求使用具名模型。选择 Confidential 也不能替代对发送内容的授权。
 
 追加 `--send` 才会查询目录并调用已登录的 `qodercli`，可能消耗 Qoder 额度。脚本只从标准输入取本次材料，上限 256 KiB，不扫描仓库。发送前由调用者去除凭证、无关改动和其他评委的结论。子进程在空临时目录运行，关闭内置工具、默认 MCP、钩子及会话持久化。目录查询超时为 20 秒，评审为 180 秒。未登录、配置型号缺失或返回格式异常时报告 `incomplete`，不自动换模型。
 

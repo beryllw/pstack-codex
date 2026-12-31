@@ -5,8 +5,16 @@
     "gpt-peer":     { "provider": "codex", "model": "gpt-6.2-astra", "effort": "xhigh" },
     "gpt-standard": { "provider": "codex", "model": "gpt-6.3-astra", "effort": "high" },
     "gpt-light":    { "provider": "codex", "model": "gpt-6.2-sol", "effort": "high" },
-    "qoder-strong": { "provider": "qoder", "model": "Qwen3.8-Max" },
-    "qoder-light":  { "provider": "qoder", "model": "Qwen3.8-Flash" }
+    "qoder-strong": { "provider": "qoder", "model": "Qwen4-Max" },
+    "qoder-light":  { "provider": "qoder", "model": "Qwen3.8-Flash" },
+    "qoder-kimi-pro":   { "provider": "qoder", "model": "Kimi-K3.1-Pro" },
+    "qoder-kimi-flash": { "provider": "qoder", "model": "Kimi-K3.2-Flash" },
+    "qoder-glm":        { "provider": "qoder", "model": "GLM-5.4" },
+    "qoder-auto":         { "provider": "qoder", "model": "Auto" },
+    "qoder-ultra":        { "provider": "qoder", "model": "Ultra" },
+    "qoder-pro":          { "provider": "qoder", "model": "Pro" },
+    "qoder-standard":     { "provider": "qoder", "model": "Standard" },
+    "qoder-confidential": { "provider": "qoder", "model": "Confidential" }
   },
   "roles": {
     "orchestrator": ["inherit"],

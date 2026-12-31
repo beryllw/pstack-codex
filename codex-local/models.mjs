@@ -5,7 +5,8 @@ import { join } from "node:path";
 
 const read = path => JSON.parse(readFileSync(path, "utf8"));
 const object = value => value && typeof value === "object" && !Array.isArray(value);
-const validName = s => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,159}$/.test(s);
+export const validName = s => typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,159}$/.test(s);
+export const isTier = model => /^(auto|ultra|pro|standard|confidential)$/i.test(model);
 const reviewRoles = ["review", "quick-review", "cross-judge"];
 
 export function loadConfig() {
@@ -57,8 +58,10 @@ export function runQoder(args, input, timeout = 20000) {
     });
     if (result.error) throw Error(`Qoder unavailable (${result.error.code})`);
     if (result.status !== 0) {
-      const reason = /not logged in|qodercli login/i.test(result.stderr + result.stdout)
-        ? "login required" : `exit ${result.status ?? result.signal}`;
+      const message = result.stderr + result.stdout;
+      const reason = /not logged in|qodercli login/i.test(message) ? "login required"
+        : /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT/.test(message) ? "network unavailable"
+        : `exit ${result.status ?? result.signal}`;
       throw Error(`Qoder unavailable (${reason})`);
     }
     return result.stdout.trim();
@@ -70,9 +73,18 @@ export function runQoder(args, input, timeout = 20000) {
 export function qoderModels() {
   const [header, ...rows] = runQoder(["--list-models"]).split(/\r?\n/).map(s => s.trim());
   if (!/^MODEL\b/i.test(header)) throw Error("Unrecognized Qoder catalog. Check qodercli --list-models");
-  const names = rows.map(line => line.split(/\s+/)[0]).filter(validName);
-  if (!names.length) throw Error("Empty Qoder catalog");
-  return names;
+  const entries = [];
+  for (const row of rows) {
+    // The name passed to --model may be localized, e.g. 旗舰（Ultra） (mode-...).
+    // Keep account-specific IDs transient and strip UI markers such as "vision".
+    const id = row.match(/\((mode-[\w-]+)\)/)?.[1];
+    const label = row.replace(/^[▼▶❯✓●]\s*/, "").replace(/\s+\(mode-[\w-]+\)/, "");
+    const tier = label.match(/^[\p{Script=Han}]+\s*[（(]([A-Za-z][\w-]*)[）)]/u);
+    const model = tier?.[1] ?? label.split(/\s+/)[0];
+    if (validName(model)) entries.push({ model, ...(tier && { display: tier[0] }), id });
+  }
+  if (!entries.length) throw Error("Empty Qoder catalog");
+  return entries;
 }
 
 // A local catalog is only a hint. The active Codex host decides what can spawn.
@@ -82,18 +94,23 @@ function catalog(config) {
     .map(name => join(home, name)).find(existsSync);
   const providers = {};
   const issues = [];
+  const active = new Set(Object.values(config.roles).flat());
+  const unavailable = [];
+  if (isTier(config.models[config.roles["cross-judge"][0]].model))
+    issues.push("cross-judge requires a named model with a known vendor");
   for (const provider of ["codex", "qoder"]) {
     try {
       if (provider === "codex" && !cache) throw Error("No local Codex catalog");
       const entries = provider === "codex"
         ? read(cache).models.filter(m => m.visibility === "list")
           .map(m => ({ model: m.slug, efforts: m.supported_reasoning_levels?.map(e => e.effort) }))
-        : qoderModels().map(model => ({ model }));
+        : qoderModels().map(({ id, ...entry }) => entry);
       providers[provider] = entries;
       for (const [alias, spec] of Object.entries(config.models)) {
         if (spec.provider !== provider) continue;
         const found = entries.find(row => row.model === spec.model);
-        if (!found) issues.push(`${alias}: ${spec.model} absent from ${provider} catalog`);
+        if (!found && !active.has(alias)) unavailable.push(alias);
+        else if (!found) issues.push(`${alias}: ${spec.model} absent from ${provider} catalog`);
         else if (spec.effort && found.efforts && !found.efforts.includes(spec.effort))
           issues.push(`${alias}: unsupported effort ${spec.effort}`);
         if (found) (found.aliases ??= []).push(alias);
@@ -102,7 +119,7 @@ function catalog(config) {
       issues.push(`${provider}: ${e.message}`);
     }
   }
-  return { providers, issues };
+  return { providers, issues, unavailable };
 }
 
 if (import.meta.main) {

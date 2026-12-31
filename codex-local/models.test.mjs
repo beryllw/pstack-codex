@@ -72,10 +72,66 @@ test("catalog check flags missing models, lists new choices and never sends a pr
   const result = f.models(["check"]);
   assert.deepEqual(result.issues, []);
   assert.deepEqual(result.providers.qoder.at(-1), { model: "NewModel" });
+  f.env.CATALOG = "MODEL\nQwen4-Max (mode-test)\nQwen3.8-Flash";
+  assert.ok(f.models(["check"]).unavailable.includes("qoder-ultra"));
   f.env.CATALOG = "MODEL\nOther";
   assert.match(f.models(["list"]).issues.join(" "), /absent/);
   f.models(["check"], false);
   assert.ok(f.calls().every(c => c.args.includes("--list-models") && !c.input));
+});
+
+test("localized tiers and concrete models retain their CLI names without exposing account IDs", t => {
+  const f = fixture(t);
+  f.env.CATALOG = `MODEL
+Auto (mode-auto)
+旗舰（Ultra） (mode-ultra)
+高级（Pro） (mode-pro)
+基础（Standard） (mode-standard)
+机密（Confidential） (mode-confidential)
+Qwen4-Max (mode-qwen)
+Qwen3.8-Flash vision
+Kimi-K3.2-Flash vision
+Kimi-K3.1-Pro vision
+▼ GLM-5.4 vision
+GLM-5.3-Flash
+Deepseek-V4.1-Flash-1214
+Deepseek-V4.1-Flash-1017
+DeepSeek-V4-Pro (mode-other)
+DeepSeek-Flash
+MiniMax-M4
+MiniMax-M3.1-Flash
+Ling-3.2-air
+Ling-3.1-flash
+Step-5`;
+  const list = f.models(["list"]).providers.qoder;
+  assert.equal(list.length, 20);
+  assert.deepEqual(list.slice(0, 10).map(m => m.model), ["Auto", "Ultra", "Pro", "Standard", "Confidential",
+    "Qwen4-Max", "Qwen3.8-Flash", "Kimi-K3.2-Flash", "Kimi-K3.1-Pro", "GLM-5.4"]);
+  assert.equal(list.at(-1).model, "Step-5");
+  assert.doesNotMatch(JSON.stringify(list), /mode-/);
+  assert.equal(f.models(["resolve", "cross-judge"])[0].model, "Qwen4-Max");
+  for (const [flags, name, returned] of [
+    [[], "Qwen4-Max", "mode-qwen"],
+    [["--alias", "qoder-ultra"], "旗舰（Ultra）", "Ultra"],
+    [["--alias", "qoder-glm"], "GLM-5.4", "GLM-5.4"],
+    [["--model", "DeepSeek-V4-Pro"], "DeepSeek-V4-Pro", "mode-other"],
+  ]) {
+    f.env.REPLY = JSON.stringify({ model: returned, result: { findings: [] } });
+    assert.equal(f.review(["review", ...flags, "--send"]).status, "unverified");
+    const { args } = f.calls().at(-1);
+    assert.equal(args[args.indexOf("--model") + 1], name);
+  }
+});
+
+test("tier overrides cannot judge across vendors. Direct selection still requires a listed reviewer", t => {
+  const f = fixture(t);
+  for (const flags of [["--model", "Auto"], ["--alias", "qoder-ultra"]])
+    assert.match(f.review(["cross-judge", ...flags, "--send"], judge, false), /named model/);
+  assert.match(f.review(["feature", "--model", "Qwen4-Max", "--send"], packet, false), /incomplete/);
+  assert.match(f.review(["review", "--alias", "qoder-glm", "--model", "GLM-5.4"], packet, false), /Usage/);
+  assert.deepEqual(f.calls(), []);
+  assert.match(f.review(["review", "--model", "Missing", "--send"], packet, false), /absent/);
+  assert.ok(f.calls().every(c => !c.input));
 });
 
 test("dry runs, malformed packets and non-review roles never launch Qoder", t => {
@@ -138,6 +194,8 @@ test("missing model or login stops before transmission. Invalid output never pas
   const fail = () => f.review(["review", "--send"], packet, false);
   f.env.FAIL = "Not logged in. Sensitive details";
   assert.match(fail(), /login required/);
+  f.env.FAIL = "getaddrinfo ENOTFOUND example.invalid";
+  assert.match(fail(), /network unavailable/);
   delete f.env.FAIL;
   const catalog = f.env.CATALOG;
   f.env.CATALOG = "MODEL\nOther";
