@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "models": {
+    "gpt-strong":   { "provider": "codex", "model": "gpt-6.3-astra", "effort": "xhigh" },
+    "gpt-peer":     { "provider": "codex", "model": "gpt-6.2-astra", "effort": "xhigh" },
+    "gpt-standard": { "provider": "codex", "model": "gpt-6.3-astra", "effort": "high" },
+    "gpt-light":    { "provider": "codex", "model": "gpt-6.2-sol", "effort": "high" },
+    "qoder-strong": { "provider": "qoder", "model": "Qwen3.8-Max" },
+    "qoder-light":  { "provider": "qoder", "model": "Qwen3.8-Flash" }
+  },
+  "roles": {
+    "orchestrator": ["inherit"],
+    "architect": ["gpt-strong"],
+    "feature": ["gpt-strong"],
+    "bug-fix": ["gpt-strong"],
+    "refactoring": ["gpt-strong"],
+    "perf-issue": ["gpt-strong"],
+    "hillclimb": ["gpt-strong"],
+    "tdd": ["gpt-standard"],
+    "swarm": ["gpt-standard"],
+    "research": ["gpt-light"],
+    "eval-support": ["gpt-light"],
+    "review": ["qoder-strong"],
+    "quick-review": ["qoder-light"],
+    "interrogate": ["gpt-strong", "gpt-peer", "qoder-strong"],
+    "arena": ["gpt-strong", "gpt-peer"],
+    "cross-judge": ["qoder-strong"]
+  }
+}

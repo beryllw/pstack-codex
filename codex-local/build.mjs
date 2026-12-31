@@ -31,14 +31,16 @@ put(".agents/plugins/marketplace.json", json({
 }));
 put("pstack/.codex-plugin/plugin.json", json({ ...compat, skills: "./skills/" }));
 put("pstack/docs/harness/codex.md", readFileSync(join(here, "adapter.md")));
+for (const file of ["models.json", "models.mjs", "qoder-review.mjs"])
+  put(`pstack/codex-local/${file}`, readFileSync(join(here, file)));
 
 const notice = "Codex: read [the Codex adapter](../../docs/harness/codex.md) before using this skill. " +
   "Apply its permissions, tool and model mappings to all steps, including delegated work.";
 const setup = `# Codex session setup
 
-Explain that pstack inherits the current Codex model and effort. List the available
-native delegation and verification capabilities relevant to this project. If the
-user wants different roles, confirm supported choices for this conversation only.
+The lead inherits the current Codex session. Run the adapter's models.mjs check --offline
+to explain role assignments and the optional user override. Explain when independent Qoder
+review requires consent. Do not contact Qoder during setup. Confirm session overrides only.
 Do not write any configuration. Suggest selecting poteto-mode with a concrete goal.`;
 
 function skill(name, text) {
@@ -59,14 +61,20 @@ function skill(name, text) {
   if (name === "poteto-mode") {
     const section = /## Autonomy\n[\s\S]*?(?=## Writing the reply)/;
     if (!section.test(body)) throw new Error("Review the upstream poteto-mode sections before rebuilding.");
-    body = body.replace(section, "## Subagents\n\nFollow the Codex adapter for roles, effort and authorization. Verify each delegate's diff and evidence.\n\n");
+    body = body.replace(section, "## Subagents\n\nResolve each playbook role through the Codex adapter. Verify each delegate's diff and evidence. For a code change, include independent review of the final diff per the adapter when authorized.\n\n");
   }
   if (name === "arena" || name === "swarm") {
     body = body.replace(/^3\. Pick .*pstack-models\.mdc.*$/m, name === "arena"
-      ? "3. Use the requested panel or up to three native delegates within capacity. Inherit session settings by default. Interrogate uses the same selection rule for reviewers."
-      : "3. Use native workers with inherited settings. For a requested model race, confirm each available model and declare the assignments first.")
+      ? "3. Resolve the arena role in the Codex adapter. Use the authorized native candidates. Report any missing seats and require at least two for a comparison."
+      : "3. Resolve the swarm role in the Codex adapter. For a requested model race, confirm each available model and declare the assignments first.")
+      .replace(/^Spawn all N workers .*?\n\nWhen a worker must .*$/m, "Launch native Codex workers within capacity using the step 3 assignment and the requested base revision.")
+      .replace("Spawn all N subagents in one message with `run_in_background: true`", "Launch the native candidates within capacity")
       .replace(/^After all Phase B candidates complete, .*pstack-models\.mdc.*$/m,
-        "After Phase B, use a read-only judge from a different provider only when available and authorized. Have them score the candidates by path against the rubric. Otherwise disclose the missing cross-judge and continue to Phase D.");
+        "Use the Codex adapter's cross-judge role with the rubric and blinded candidates in a stable order. Record the index-to-path mapping locally. Disclose a missing independent judgment and continue to Phase D.");
+  }
+  if (name === "interrogate") {
+    body = body.replace(/^Run Phase A steps 3 and 4 .*$/m,
+      "Resolve the interrogate panel via the Codex adapter. Give native reviewers isolated copies of the scoped changes, the intent and the brief below. Separately use the adapter's Qoder review protocol for the external seat. Reproduce its leads locally before counting them. Skip no checks silently.");
   }
   if (name === "poteto-help") {
     body = body.replace(/## Find out what they need[\s\S]*?(?=## Pick a skill)/,
@@ -89,6 +97,10 @@ for (const path of paths) {
   let data = readFileSync(filename);
   const name = path.match(/^pstack\/skills\/([^/]+)\/SKILL\.md$/)?.[1];
   if (name) data = skill(name, data.toString());
+  if (path.startsWith("pstack/skills/poteto-mode/playbooks/") && path.endsWith(".md"))
+    data = data.toString()
+      .replace(/your configured ([a-z-]+) model \(default `claude-opus-5-5-xhigh-fast`\)/g, "the `$1` role in the Codex adapter")
+      .replace("runs on `claude-opus-5-5-medium-fast`", "uses the `eval-support` role in the Codex adapter");
   if (path === "pstack/agents/poteto-agent.md")
     data = "# Codex delegate\n\nRead [the host mapping](../docs/harness/codex.md), [worker scope](../skills/poteto-mode/worker.md) and [poteto-mode](../skills/poteto-mode/SKILL.md). Follow the parent's brief and return evidence for its review.\n";
   if (path === "pstack/README.md" || (path.startsWith("pstack/docs/guide/") && path.endsWith(".md"))) {

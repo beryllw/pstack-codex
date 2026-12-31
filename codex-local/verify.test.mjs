@@ -21,8 +21,14 @@ test("package matches the tracked sources, permissions and both manifests", () =
   assert.equal(read(join(pkg, "LICENSE")), read(join(original, "LICENSE")));
   const books = "skills/poteto-mode/playbooks";
   assert.deepEqual(readdirSync(join(pkg, books)).sort(), readdirSync(join(original, books)).sort());
-  for (const file of readdirSync(join(original, books)))
-    assert.equal(read(join(pkg, books, file)), read(join(original, books, file)));
+  for (const file of readdirSync(join(original, books))) {
+    const source = read(join(original, books, file));
+    const target = read(join(pkg, books, file));
+    const restored = target
+      .replace("uses the `eval-support` role in the Codex adapter", "runs on `claude-opus-5-5-medium-fast`")
+      .replace(/the `([a-z-]+)` role in the Codex adapter/g, "your configured $1 model (default `claude-opus-5-5-xhigh-fast`)");
+    assert.equal(restored, source, file);
+  }
 });
 
 test("every skill preserves its trigger and can reach the adapter and relative references", () => {
@@ -38,12 +44,15 @@ test("every skill preserves its trigger and can reach the adapter and relative r
   }
   for (const relative of readdirSync(pkg, { recursive: true }).filter(f => f.endsWith(".md"))) {
     const file = join(pkg, relative);
+    if (relative.startsWith("skills/"))
+      assert.doesNotMatch(read(file), /pstack-models\.mdc|claude-(opus|fable)-|gemini-4-neon/, relative);
     for (const [, ref] of read(file).matchAll(/\]\((\.\.?\/[^)#?\s]+)/g)) {
       assert.ok(existsSync(resolve(dirname(file), ref)), `${relative} → ${ref}`);
     }
   }
-  for (const name of ["setup-pstack", "poteto-mode", "poteto-help", "arena", "swarm"])
-    assert.doesNotMatch(read(join(pkg, "skills", name, "SKILL.md")), /pstack-models\.mdc|claude-opus-/);
+  for (const name of ["arena", "interrogate", "swarm"])
+    assert.match(read(join(pkg, "skills", name, "SKILL.md")), new RegExp("Resolve the " + name));
+  assert.match(read(join(pkg, "docs/harness/codex.md")), /qoder-review\.mjs/);
 });
 
 test("Codex reads the local marketplace without installing or starting a model", async t => {
